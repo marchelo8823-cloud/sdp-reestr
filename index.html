@@ -2377,7 +2377,8 @@ function canon(v){if(v===null||typeof v!=='object')return JSON.stringify(v===und
 const TR={'а':'a','б':'b','в':'v','г':'g','д':'d','е':'e','ё':'e','ж':'zh','з':'z','и':'i','й':'y','к':'k','л':'l','м':'m','н':'n','о':'o','п':'p','р':'r','с':'s','т':'t','у':'u','ф':'f','х':'h','ц':'c','ч':'ch','ш':'sh','щ':'sch','ъ':'','ы':'y','ь':'','э':'e','ю':'yu','я':'ya'};
 function anchor(num){return String(num||'').toLowerCase().split('').map(c=>TR[c]??c).join('').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')}
 function short(fp){return String(fp||'').slice(0,16).toUpperCase().replace(/(.{4})(?=.)/g,'$1-')}
-function testsDigest(tests){return sha256(canon((tests||[]).map(t=>({num:t.num||'',title:t.title||'',status:t.status||'',actual:t.actual||'',measured:t.measured||'',comment:t.comment||'',date:t.date||'',witness:t.witness||'',cat:t.cat||'',finding:t.finding||''}))))}
+function testsDigest(tests, version=1){if(version===2)return sha256(canon((tests||[]).map(({id,...test})=>test)));
+ return sha256(canon((tests||[]).map(t=>({num:t.num||'',title:t.title||'',status:t.status||'',actual:t.actual||'',measured:t.measured||'',comment:t.comment||'',date:t.date||'',witness:t.witness||'',cat:t.cat||'',finding:t.finding||''}))))}
 function fingerprint(rec){const r={...rec};delete r.fp;return sha256(canon(r))}
 return{sha256,canon,anchor,short,testsDigest,fingerprint};})();
 </script><script id="app">"use strict";
@@ -2547,6 +2548,13 @@ function check(n, c) {
   return {...stv(r, 'Номер и код совпадают'), d: `${details} ${entry}`};
 }
 
+function reportSnapshot(source) {
+  const {vessel, trial, docs, equipment, wcfdi, cam, cond, personnel,
+    signatures, tests, findings, openItems, doccheck, supersedes, issueNote, reissueOf} = source;
+  return {schema: 2, vessel, trial, docs, equipment, wcfdi, cam, cond, personnel,
+    signatures, tests, findings, openItems, doccheck, supersedes, issueNote, reissueOf};
+}
+
 async function checkFile(file) {
   const bytes = await file.arrayBuffer();
   const hash = SDPC.sha256(bytes);
@@ -2569,8 +2577,10 @@ async function checkFile(file) {
       verdict = {c: 'bad', t: 'Запись не найдена', d: `Номер «${esc(record.number)}» отсутствует в реестре.`};
     } else if (SDPC.fingerprint(record) !== record.fp || registered.fp !== record.fp) {
       verdict = {c: 'bad', t: 'Данные записи не совпадают', d: 'Отпечаток в файле отличается от отпечатка в реестре.'};
-    } else if (hasTests && (!Array.isArray(parsed.tests) || SDPC.testsDigest(parsed.tests) !== record.testsDigest)) {
+    } else if (hasTests && (!Array.isArray(parsed.tests) || SDPC.testsDigest(parsed.tests, record.v) !== record.testsDigest)) {
       verdict = {c: 'bad', t: 'Результаты тестов не совпадают', d: 'Карточка совпадает, но результаты тестов в файле отличаются от выпущенных.'};
+    } else if (record.v === 2 && parsed.issue && (!hasTests || SDPC.sha256(SDPC.canon(reportSnapshot(parsed))) !== record.sourceDigest)) {
+      verdict = {c: 'bad', t: 'Данные отчёта не совпадают', d: 'Содержимое файла отличается от выпущенной редакции.'};
     } else {
       const confirmed = hasTests ? 'Данные записи и результаты тестов совпадают' : 'Данные записи совпадают';
       const details = hasTests ? '' : ' В файле нет листов тестов для сверки.';
