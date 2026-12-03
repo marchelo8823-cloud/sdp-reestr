@@ -2384,6 +2384,8 @@ return{sha256,canon,anchor,short,testsDigest,fingerprint};})();
 const SKEL_HEAD="<!doctype html><html><head><meta charset=utf8><meta name=viewport content=\"width=device-width,initial-scale=1,viewport-fit=cover\"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>\n",SKEL_TAIL="\n</body></html>",FONTS="<link rel=\"preconnect\" href=\"https://fonts.googleapis.com\"><link rel=\"stylesheet\" href=\"https://fonts.googleapis.com/css2?family=Golos+Text:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap\">";
 (()=>{
 const D=JSON.parse(document.getElementById('data').textContent||'{}');D.records=D.records||[];D.meta=D.meta||{};
+const usePublishedRegistry = /^https?:$/.test(location.protocol) && typeof claude === 'undefined';
+let registryLoad = usePublishedRegistry ? 'loading' : 'ready';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const fmt=s=>{if(!s)return'—';const[y,m,d]=String(s).slice(0,10).split('-');return d?`${d}.${m}.${y}`:s};
@@ -2395,24 +2397,67 @@ const openLeft=r=>(r.open||[]).map((o,i)=>({...o,i})).filter(o=>!(r.closed||[]).
 const leftCat=(r,c)=>{const tot=(r.findings||{})[c]||0;const closed=(r.closed||[]).filter(x=>x.cat===c).length;return Math.max(0,tot-closed)};
 let closeIdx=null;
 const byNum=n=>D.records.find(r=>SDPC.anchor(r.number)==SDPC.anchor(n));
-function stChip(r){const s=r.status||'действителен';const c=s=='действителен'?'ok':s=='заменён'?'mid':'bad';return`<span class="chip ${c}">${esc(s)}</span>`}
+function stChip(r) {
+  const status = r.status || 'не указан';
+  const color = r.status === 'действителен' ? 'ok' : r.status === 'аннулирован' ? 'bad' : 'mid';
+  return `<span class="chip ${color}">Статус записи: ${esc(status)}</span>`;
+}
 function dueState(date){if(!date)return{c:'mid',t:'не задан'};if(date<today)return{c:'bad',t:'просрочено'};if(date<=addDays(today,90))return{c:'warn',t:'≤ 90 дней'};return{c:'ok',t:'в норме'}}
 function fleet(){const m={};D.records.filter(r=>(r.status||'действителен')=='действителен').forEach(r=>{const k=r.vessel?.imo||r.vessel?.name;const t=r.trial||{};if(!m[k]||(t.dateTo||'')>(m[k].trial?.dateTo||''))m[k]=r});return Object.values(m).sort((a,b)=>(a.next?.annualTo||'9').localeCompare(b.next?.annualTo||'9'))}
 function lastFive(imo){return D.records.filter(r=>r.vessel?.imo==imo&&(r.status||'действителен')!='аннулирован'&&(r.trial?.kind=='fiveyear'||r.trial?.kind=='initial')).map(r=>r.trial?.dateTo).sort().pop()}
 
 /* ---------- отрисовка ---------- */
-function render(){const h=decodeURIComponent(location.hash.slice(1));const rec=h?D.records.find(r=>SDPC.anchor(r.number)==h):null;
- $('#root').innerHTML=`<header class="band"><div class="wrap hd"><div><div class="eyebrow">ООО «Связь и Радионавигация»</div><h1>Реестр испытаний СДП</h1><p class="lede">Проверка подлинности отчётов и заключений об испытаниях систем динамического позиционирования.</p></div><div class="role">${canEdit?'<span class="chip ok">Владелец: внесение записей</span>':'<span class="chip mid">Просмотр и проверка</span>'}</div></div></header>
- <main class="wrap">${msg?`<div class="note">${msg}</div>`:''}${rec?banner(rec)+card(rec):h&&!rec?`<section class="panel"><h2>Документ не найден</h2><p>В реестре нет документа с номером из ссылки «${esc(h)}». Документ без записи в реестре не подтверждён.</p><p><a href="#">К реестру</a></p></section>`:''}
- ${rec?`<p class="foot"><a href="#">Проверить другой документ</a></p>`:verify()+expertPanel()+(canEdit?owner():'')}
- <footer class="foot">Записей: ${D.records.length}${D.meta.updated?` · обновлено ${fmt(D.meta.updated)}`:''}</footer></main>`;
- bind();}
+function render() {
+  const fragment = location.hash.slice(1);
+  let number = fragment;
+  try { number = decodeURIComponent(fragment); } catch {}
+  const rec = registryLoad === 'ready' && number ? byNum(number) : null;
+
+  let content;
+  if (registryLoad === 'loading') {
+    content = '<p class="panel" role="status">Загружаем реестр…</p>';
+  } else if (registryLoad === 'failed') {
+    content = '<p class="panel" role="alert">Не удалось загрузить данные реестра. Обновите страницу и повторите проверку.</p>';
+  } else if (rec) {
+    content = `${banner(rec)}${card(rec)}<p class="foot"><a href="#">Проверить другой документ</a></p>`;
+  } else {
+    const notFound = number ? `<section class="panel"><h2>Запись не найдена</h2><p>В реестре нет номера из ссылки «${esc(number)}».</p></section>` : '';
+    content = `${notFound}${verify()}${expertPanel()}${canEdit ? owner() : ''}`;
+  }
+
+  $('#root').innerHTML = `<header class="band"><div class="wrap hd"><div><div class="eyebrow">ООО «Связь и Радионавигация»</div><h1>Реестр испытаний СДП</h1><p class="lede">Проверка подлинности отчётов и заключений об испытаниях систем динамического позиционирования.</p></div><div class="role">${canEdit ? '<span class="chip ok">Владелец: внесение записей</span>' : '<span class="chip mid">Просмотр и проверка</span>'}</div></div></header>
+    <main class="wrap">${msg ? `<div class="note">${msg}</div>` : ''}${content}
+    ${registryLoad === 'ready' ? `<footer class="foot">Записей: ${D.records.length}${D.meta.updated ? ` · обновлено ${fmt(D.meta.updated)}` : ''}</footer>` : ''}</main>`;
+  bind();
+}
+
+async function loadPublishedRegistry() {
+  try {
+    const response = await fetch('./registry.json', {cache: 'no-cache'});
+    if (!response.ok) throw new Error('Не удалось получить реестр');
+    const data = await response.json();
+    if (!Array.isArray(data?.records) || data.records.some(record => typeof record?.number !== 'string')) {
+      throw new Error('Неверный формат реестра');
+    }
+    const numbers = data.records.map(record => SDPC.anchor(record.number));
+    if (numbers.includes('') || new Set(numbers).size !== numbers.length) {
+      throw new Error('Неверные или повторяющиеся номера записей');
+    }
+    D.records = data.records;
+    D.meta = {url: D.meta.url, ...data.meta};
+    registryLoad = 'ready';
+  } catch {
+    registryLoad = 'failed';
+  }
+  render();
+}
+
 const QUALS=[['Свидетельство № IDP-2448/26','Подготовка операторов динамического позиционирования судов — базовый курс (раздел B-V/f Кодекса ПДНВ)','ГУМРФ им. адм. С.О. Макарова, Морской учебно-тренажёрный центр','06.03.2026','info@mtc.spb.su, +7 (812) 444-00-04'],['Свидетельство № DPM-1221/24 D','Обслуживание судового оборудования динамического позиционирования (НАВИС, Kongsberg)','ГУМРФ им. адм. С.О. Макарова, МУТЦ; НАВИС','29.02.2024','info@mtc.spb.su, +7 (812) 444-00-04'],['Сертификат № 2429','Ознакомление с системами ДП (НАМП ДП 4; IMCA M 117), испытания системы ДП','Marine Prof, курс одобрен НАМП','10.04.2024','admin@marineprof.com']];
 function expertPanel(){return`<section class="panel"><h2>Эксперт СДП</h2><p><b>Марченко Евгений Сергеевич</b>, эксперт по системам ДП, Санкт-Петербург. Подлинность документов о квалификации можно подтвердить в выдавших их организациях.</p><div class="tw"><table><thead><tr><th>Документ</th><th>Курс</th><th>Организация</th><th>Выдан</th><th>Контакт для проверки</th></tr></thead><tbody>${QUALS.map(q=>`<tr><td class="mono">${esc(q[0])}</td><td>${esc(q[1])}</td><td>${esc(q[2])}</td><td class="num">${q[3]}</td><td class="sub">${esc(q[4])}</td></tr>`).join('')}</tbody></table></div></section>`}
 function verify(){return`<section class="panel" id="verify"><h2>Проверить документ</h2><p class="hint">Введите номер и код проверки с документа или перетащите файл (PDF, DOC или файл испытаний .json).</p>
  <form id="vf" class="vrow"><label>Номер документа<input id="vn" autocomplete="off" placeholder="ДП-2026-0001" value="${esc(vnum)}"></label><label>Код проверки<input id="vc" autocomplete="off" placeholder="A1B2-C3D4-E5F6-0718" class="mono" value="${esc(vcode)}"></label><button class="pri" type="submit">Проверить</button></form>
  <label class="drop" id="drop"><input type="file" id="vfile" hidden><span>Перетащите файл сюда или <u>выберите файл</u></span></label>
- ${verdict?`<div class="verdict ${verdict.c}"><b>${verdict.t}</b><div>${verdict.d}</div></div>`:''}</section>`}
+ ${verdict?`<div class="verdict ${verdict.c}" role="status"><b>${verdict.t}</b><div>${verdict.d}</div></div>`:''}</section>`}
 function owner(){const F=fleet();const recs=D.records.filter(r=>(stFilter=='all'||(r.status||'действителен')==stFilter)&&(!filter||[r.number,r.vessel?.name,r.vessel?.imo].join(' ').toLowerCase().includes(filter.toLowerCase()))).slice().sort((a,b)=>(b.issuedAt||'').localeCompare(a.issuedAt||''));
  const over=F.filter(r=>dueState(r.next?.annualTo).c=='bad'||dueState(r.next?.five).c=='bad').length,soon=F.filter(r=>dueState(r.next?.annualTo).c=='warn'||dueState(r.next?.five).c=='warn').length;
  const openAB=F.reduce((s,r)=>s+leftCat(r,'A')+leftCat(r,'B'),0);
@@ -2422,10 +2467,17 @@ function owner(){const F=fleet();const recs=D.records.filter(r=>(stFilter=='all'
  <div class="vrow"><label>Поиск<input id="q" value="${esc(filter)}" placeholder="номер, судно или ИМО"></label><label>Статус<select id="sf">${['all','действителен','заменён','аннулирован'].map(s=>`<option value="${s}"${s==stFilter?' selected':''}>${s=='all'?'все':s}</option>`).join('')}</select></label></div>
  ${D.records.length?`<div class="tw"><table><thead><tr><th>Номер</th><th>Судно</th><th>Вид</th><th>Период</th><th>Итог</th><th>Статус</th></tr></thead><tbody>${recs.map(r=>`<tr><td><a class="mono" href="#${SDPC.anchor(r.number)}">${esc(r.number)}</a></td><td>${esc(r.vessel?.name)}<div class="sub mono">ИМО ${esc(r.vessel?.imo)}</div></td><td>${esc(KIND[r.trial?.kind]||'')}</td><td>${fmt(r.trial?.dateFrom)} – ${fmt(r.trial?.dateTo)}</td><td>${r.result?.ok?'<span class="chip ok">соответствует</span>':'<span class="chip bad">не соответствует</span>'}</td><td>${stChip(r)}</td></tr>`).join('')}</tbody></table></div>`:
  `<div class="empty"><b>Записей пока нет.</b> В программе «СДП_Испытания» выпустите документ (вкладка «Выпуск»), сохраните «Запись для реестра» и добавьте этот файл кнопкой «Добавить запись».</div>`}</section>`}
-function findingsBlock(r){const L=openLeft(r),C=(r.closed||[]).slice().sort((a,b)=>(b.date||'').localeCompare(a.date||''));if(!(r.open||[]).length)return'';
- return`<h3>Открытые замечания</h3>${L.length?`<div class="tw"><table><thead><tr><th>Кат.</th><th>Замечание</th><th>Срок</th>${canEdit?'<th></th>':''}</tr></thead><tbody>${L.map(o=>`<tr><td>${esc(o.cat)}</td><td>${esc(o.text)}</td><td>${esc(o.deadline||'')}</td>${canEdit?`<td><button class="sm" data-close="${o.i}">Устранено</button></td>`:''}</tr>${canEdit&&closeIdx===o.i?`<tr><td colspan="4"><form class="vrow" id="cf" data-n="${esc(r.number)}" data-i="${o.i}"><label>Дата устранения<input type="date" id="cd" value="${today}" max="${today}"></label><label style="flex:3 1 260px">Как устранено и чем подтверждено<input id="cn" placeholder="напр.: тест повторён 12.11.2026, результат как ожидалось"></label><button class="pri" type="submit">Подтвердить</button><button type="button" id="cc">Отмена</button></form></td></tr>`:''}`).join('')}</tbody></table></div>`:'<p class="ok-t"><b>Все замечания устранены.</b></p>'}
- ${C.length?`<h3>Устранённые замечания</h3><div class="tw"><table><thead><tr><th>Кат.</th><th>Замечание</th><th>Устранено</th><th>Подтверждение</th>${canEdit?'<th></th>':''}</tr></thead><tbody>${C.map(c=>`<tr><td>${esc(c.cat)}</td><td>${esc(c.text)}</td><td class="num">${fmt(c.date)}</td><td>${esc(c.note||'')}</td>${canEdit?`<td><button class="sm" data-reopen="${c.i}">Вернуть</button></td>`:''}</tr>`).join('')}</tbody></table></div>`:''}`}
-function banner(r){const v=stv(r);const left=openLeft(r).length;return`<section class="verdict ${v.c} big-v"><b>${v.t}</b><div>${esc(r.vessel?.name)}, ИМО ${esc(r.vessel?.imo)} · ${esc(KIND[r.trial?.kind]||'')} ${fmt(r.trial?.dateFrom)} – ${fmt(r.trial?.dateTo)} · ${r.result?.ok?'система ДП соответствует классу 2':'не соответствует до устранения замечаний'}${(r.open||[]).length?` · открытых замечаний: ${left}`:''}</div></section>`}
+function findingsBlock(r){const L=openLeft(r),C=(r.closed||[]).slice().sort((a,b)=>(b.date||'').localeCompare(a.date||''));if(!(r.open||[]).length&&!C.length)return'';
+ return`<h3>Открытые замечания</h3>${L.length?`<div class="tw"><table><thead><tr><th>Кат.</th><th>Замечание</th><th>Срок</th>${canEdit?'<th></th>':''}</tr></thead><tbody>${L.map(o=>`<tr><td>${esc(o.cat)}</td><td>${esc(o.text)}</td><td>${esc(o.deadline||'не указан')}</td>${canEdit?`<td><button class="sm" data-close="${o.i}">Устранено</button></td>`:''}</tr>${canEdit&&closeIdx===o.i?`<tr><td colspan="4"><form class="vrow" id="cf" data-n="${esc(r.number)}" data-i="${o.i}"><label>Дата устранения<input type="date" id="cd" value="${today}" max="${today}"></label><label style="flex:3 1 260px">Как устранено и чем подтверждено<input id="cn" placeholder="напр.: тест повторён 12.11.2026, результат как ожидалось"></label><button class="pri" type="submit">Подтвердить</button><button type="button" id="cc">Отмена</button></form></td></tr>`:''}`).join('')}</tbody></table></div>`:'<p class="ok-t"><b>Все замечания устранены.</b></p>'}
+ ${C.length?`<h3>Устранённые замечания</h3><div class="tw"><table><thead><tr><th>Кат.</th><th>Замечание</th><th>Устранено</th><th>Подтверждение</th>${canEdit?'<th></th>':''}</tr></thead><tbody>${C.map(c=>`<tr><td>${esc(c.cat)}</td><td>${esc(c.text)}</td><td class="num">${fmt(c.date)}${c.date&&r.trial?.dateFrom&&c.date<r.trial.dateFrom?'<div class="sub warn-t">Дата раньше начала испытаний</div>':''}</td><td>${esc(c.note||'')}</td>${canEdit?`<td><button class="sm" data-reopen="${c.i}">Вернуть</button></td>`:''}</tr>`).join('')}</tbody></table></div>`:''}`}
+function banner(r) {
+  const status = r.status === 'действителен' ? {c: 'mid', t: 'Запись найдена'} : stv(r);
+  const left = openLeft(r).length;
+  return `<section class="verdict ${status.c} big-v"><b>${status.t}</b>
+    <div>${esc(r.vessel?.name)}, ИМО ${esc(r.vessel?.imo)} · ${esc(KIND[r.trial?.kind]||'')} ${fmt(r.trial?.dateFrom)} – ${fmt(r.trial?.dateTo)}${(r.open||[]).length ? ` · открытых замечаний: ${left}` : ''}</div>
+    <div>Чтобы сверить документ, введите код с отчёта или выберите файл <a href="#">в форме проверки</a>.</div>
+  </section>`;
+}
 function card(r){const url=(D.meta.url||'')+'#'+SDPC.anchor(r.number);let qr='';try{const q=qrcode(0,'M');q.addData(url);q.make();qr=q.createSvgTag({cellSize:3,margin:2,scalable:true})}catch(e){}
  const t=r.trial||{},v=r.vessel||{},c=r.counts||{},f=r.findings||{};const sup=r.supersedes?byNum(r.supersedes):null,by=r.supersededBy?byNum(r.supersededBy):null;
  return`<section class="panel rec"><div class="bar"><div><div class="eyebrow">Запись реестра</div><h2 class="mono big">${esc(r.number)}</h2></div><div>${stChip(r)}</div></div>
@@ -2433,15 +2485,15 @@ function card(r){const url=(D.meta.url||'')+'#'+SDPC.anchor(r.number);let qr='';
  <div class="grid2"><dl>
  <dt>Судно</dt><dd>${esc(v.name)}</dd><dt>ИМО</dt><dd class="mono">${esc(v.imo)}</dd><dt>Символ класса</dt><dd>${esc(v.classNotation)}</dd><dt>Судовладелец</dt><dd>${esc(v.owner)}${v.branch?', '+esc(v.branch):''}</dd>
  <dt>Испытания</dt><dd>${esc(KIND[t.kind]||t.kind)}</dd><dt>Период и место</dt><dd>${fmt(t.dateFrom)} – ${fmt(t.dateTo)}${t.place?', '+esc(t.place):''}</dd><dt>Отчёт</dt><dd>№ ${esc(r.number)} от ${fmt(t.reportDate)}</dd><dt>Программа</dt><dd>${esc(r.programme)}</dd>
- <dt>Итог</dt><dd>${r.result?.ok?'<span class="chip ok">соответствует классу 2 (DYNPOS-2)</span>':'<span class="chip bad">не соответствует до устранения замечаний</span>'}</dd>
- <dt>Тесты</dt><dd class="num">${c.total||0} всего · ${c.ok||0} как ожидалось · ${c.fail||0} не как ожидалось · ${(c.skip||0)} не выполнено</dd><dt>Замечания A / B / C</dt><dd class="num">${f.A||0} / ${f.B||0} / ${f.C||0} по отчёту${(r.closed||[]).length?` · устранено ${(r.closed||[]).length}`:''}</dd>
+ <dt>Итог по документу</dt><dd>${r.result?.ok?'<span class="chip ok">соответствует классу 2 (DYNPOS-2)</span>':'<span class="chip bad">не соответствует до устранения замечаний</span>'}</dd>
+ <dt>Тесты</dt><dd class="num">${c.total ? `${c.total} всего · ${c.ok||0} как ожидалось · ${c.fail||0} не как ожидалось · ${c.skip||0} не выполнено${c.na ? ` · ${c.na} неприменимо` : ''}` : 'Результаты тестов в реестре отсутствуют'}</dd><dt>Замечания A / B / C</dt><dd class="num">${f.A||0} / ${f.B||0} / ${f.C||0} по отчёту${(r.closed||[]).length?` · устранено ${(r.closed||[]).length}`:''}</dd>
  <dt>Эксперт СДП</dt><dd>${esc(r.expert)}${(r.expertQuals||[]).length?`<div class="sub">${r.expertQuals.map(esc).join(' · ')}</div>`:''}</dd><dt>Капитан</dt><dd>${esc(r.master)}</dd><dt>Инспектор РС</dt><dd>${esc(r.rsInspector)||'—'}</dd>
  <dt>Следующие ежегодные</dt><dd>${fmt(r.next?.annualFrom)} – ${fmt(r.next?.annualTo)}</dd><dt>Следующие 5-летние АВПО</dt><dd>не позднее ${fmt(r.next?.five)}</dd>
  ${r.checkErrors?`<dt>Автопроверка</dt><dd class="warn-t">выпущен при ${r.checkErrors} ошибках проверки программы</dd>`:''}
  ${r.reissueOf?`<dt>Переоформлен</dt><dd>взамен: ${esc(r.reissueOf)}</dd>`:''}${r.note?`<dt>Примечание</dt><dd>${esc(r.note)}</dd>`:''}${sup?`<dt>Заменяет</dt><dd><a href="#${SDPC.anchor(sup.number)}">${esc(sup.number)}</a></dd>`:''}</dl>
  <div class="qrbox">${qr}<div class="code"><span>Код проверки</span><b class="mono">${SDPC.short(r.fp)}</b></div><div class="sub">Выпущен ${fmt(r.issuedAt)}</div></div></div>
  ${findingsBlock(r)}
- <h3>Файлы документа</h3>${(r.files||[]).length?`<div class="tw"><table><thead><tr><th>Файл</th><th>Размер</th><th>SHA-256</th><th>Добавлен</th></tr></thead><tbody>${r.files.map(x=>`<tr><td>${canEdit&&x.url?`<a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.name)}</a>`:esc(x.name)}</td><td class="num">${Math.round((x.size||0)/1024)} КБ</td><td class="mono sm">${esc(x.sha256)}</td><td>${fmt(x.addedAt)}</td></tr>`).join('')}</tbody></table></div>`:'<p class="hint">Файлы не прикреплены. Отпечаток файла позволяет проверить, что PDF или DOC не изменён.</p>'}
+ <h3>Файлы документа</h3>${(r.files||[]).length?`<div class="tw"><table><thead><tr><th>Файл</th><th>Размер</th><th>SHA-256</th><th>Добавлен</th></tr></thead><tbody>${r.files.map(x=>`<tr><td>${canEdit&&x.url?`<a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.name)}</a>`:esc(x.name)}</td><td class="num">${Number.isFinite(x.size) ? `${Math.round(x.size/1024)} КБ` : '—'}</td><td class="mono sm">${esc(x.sha256)}</td><td>${fmt(x.addedAt)}</td></tr>`).join('')}</tbody></table></div>`:'<p class="hint">В записи нет отпечатков файлов. Проверка по PDF или DOC недоступна.</p>'}
  ${canEdit?`<div class="acts"><label class="btn">Прикрепить файл документа<input type="file" id="attf" data-n="${esc(r.number)}" hidden></label>${r.status!='аннулирован'?`<button id="annB" data-n="${esc(r.number)}">Аннулировать</button>`:''}</div><div id="annBox" hidden class="vrow"><label>Причина аннулирования<input id="annR"></label><button class="danger" id="annOk" data-n="${esc(r.number)}">Подтвердить аннулирование</button><button id="annNo">Отмена</button></div>`:''}
  <details class="tech"><summary>Технические данные</summary><dl><dt>Отпечаток записи (SHA-256)</dt><dd class="mono sm">${esc(r.fp)}</dd><dt>Отпечаток результатов тестов</dt><dd class="mono sm">${esc(r.testsDigest)}</dd><dt>Ссылка проверки</dt><dd class="mono sm">${esc(url)}</dd></dl></details>
  <p><a href="#">← К реестру</a></p></section>`}
@@ -2463,14 +2515,72 @@ async function attach(n,file){const r=byNum(n);if(!r)return;const buf=await file
 async function exportFile(name,data,type){if(!DL){msg='Выгрузка недоступна в этом просмотре.';render();return}try{await DL.save({filename:name,data:new Blob([data],{type})})}catch(e){if(e.code!='declined'){msg='Выгрузка не выполнена: '+esc(e.code||e.message);render()}}}
 function csv(){const H=['Номер','Статус','Судно','ИМО','Вид','С','По','Дата отчёта','Итог','Тестов','A','B','C','Эксперт','Капитан','Инспектор РС','Ежегодные до','5-летние до','Код проверки'];
  const q=s=>'"'+String(s??'').replace(/"/g,'""')+'"';return'﻿'+[H.map(q).join(';'),...D.records.map(r=>[r.number,r.status,r.vessel?.name,r.vessel?.imo,KIND[r.trial?.kind]||'',r.trial?.dateFrom,r.trial?.dateTo,r.trial?.reportDate,r.result?.ok?'соответствует':'не соответствует',r.counts?.total,r.findings?.A,r.findings?.B,r.findings?.C,r.expert,r.master,r.rsInspector,r.next?.annualTo,r.next?.five,SDPC.short(r.fp)].map(q).join(';'))].join('\r\n')}
-function check(n,c){const r=byNum(n);if(!r)return{c:'bad',t:'Документ не найден в реестре',d:'Номер «'+esc(n)+'» не зарегистрирован. Документ не подтверждён.'};
- const code=String(c||'').toUpperCase().replace(/[^0-9A-F]/g,'');if(code&&code!==SDPC.short(r.fp).replace(/-/g,''))return{c:'bad',t:'Код проверки не совпадает',d:`Номер ${esc(r.number)} есть в реестре, но код с документа другой. Документ изменён или поддельный. <a href="#${SDPC.anchor(r.number)}">Данные из реестра</a> — сверьте с бумагой.`};
- return{...stv(r),d:`${esc(r.vessel?.name)}, ИМО ${esc(r.vessel?.imo)} · ${esc(KIND[r.trial?.kind]||'')} ${fmt(r.trial?.dateFrom)} – ${fmt(r.trial?.dateTo)}.${code?'':' Код не введён — сверьте данные с бумагой.'} <a href="#${SDPC.anchor(r.number)}">Открыть запись</a>`}}
-function stv(r){return r.status=='аннулирован'?{c:'bad',t:'Документ аннулирован'}:r.status=='заменён'?{c:'mid',t:'Документ заменён новой редакцией'}:{c:'ok',t:'Документ зарегистрирован и действителен'}}
-async function checkFile(f){const buf=await f.arrayBuffer();const h=SDPC.sha256(buf);for(const r of D.records)if((r.files||[]).some(x=>x.sha256==h)){verdict={...stv(r),d:`Файл «${esc(f.name)}» совпадает с оригиналом документа <a href="#${SDPC.anchor(r.number)}">${esc(r.number)}</a> побайтно.`};render();return}
- if(/\.json$/i.test(f.name)){try{const o=JSON.parse(new TextDecoder().decode(buf));const rec=o.type=='sdp-registry-record'?o.record:o.issue?.record;if(rec){const reg=byNum(rec.number);const okRec=SDPC.fingerprint(rec)===rec.fp;const okTests=o.tests?SDPC.testsDigest(o.tests)===rec.testsDigest:true;
-  if(!reg)verdict={c:'bad',t:'Документ не найден в реестре',d:'Номер '+esc(rec.number)+' не зарегистрирован.'};else if(!okRec||reg.fp!==rec.fp)verdict={c:'bad',t:'Данные изменены после выпуска',d:'Отпечаток записи не совпадает с реестром.'};else if(!okTests)verdict={c:'bad',t:'Результаты тестов изменены после выпуска',d:'Карточка совпадает, но листы тестов в файле отличаются от выпущенных.'};else verdict={...stv(reg),d:`Файл испытаний соответствует документу <a href="#${SDPC.anchor(reg.number)}">${esc(reg.number)}</a>: данные и результаты тестов не изменялись.`};render();return}}catch(e){}}
- verdict={c:'bad',t:'Файл не совпадает ни с одним документом реестра',d:`SHA-256: <span class="mono sm">${h}</span>. Если документ подлинный, его оригинал не прикреплён к записи — проверьте по номеру и коду.`};render()}
+function stv(r, validTitle) {
+  if (r.status === 'действителен') return {c: 'ok', t: validTitle};
+  if (r.status === 'аннулирован') return {c: 'bad', t: 'Документ аннулирован'};
+  if (r.status === 'заменён') return {c: 'mid', t: 'Документ заменён новой редакцией'};
+  return {c: 'mid', t: 'Статус записи не подтверждён'};
+}
+
+function check(n, c) {
+  const r = byNum(n);
+  if (!r) return {c: 'bad', t: 'Запись не найдена', d: `Номер «${esc(n)}» отсутствует в реестре.`};
+
+  const entry = `<a href="#${SDPC.anchor(r.number)}">Открыть запись</a>`;
+  const details = `${esc(r.vessel?.name)}, ИМО ${esc(r.vessel?.imo)} · ${esc(KIND[r.trial?.kind]||'')} ${fmt(r.trial?.dateFrom)} – ${fmt(r.trial?.dateTo)}.`;
+  const entered = c.trim();
+  if (!entered) {
+    const status = r.status === 'действителен' ? {c: 'mid', t: 'Запись найдена'} : stv(r);
+    return {...status, d: `${details} Введите код или выберите файл для проверки. ${entry}`};
+  }
+
+  const code = entered.toUpperCase().replace(/[\s\u2010-\u2015-]/g, '');
+  if (!/^[0-9A-F]{16}$/.test(code)) {
+    return {c: 'mid', t: 'Проверьте формат кода', d: 'Код состоит из 16 цифр и букв A–F.'};
+  }
+  if (!/^[0-9a-f]{64}$/i.test(r.fp || '')) {
+    return {c: 'mid', t: 'Код проверки недоступен', d: `У записи нет отпечатка для сверки кода. ${entry}`};
+  }
+  if (code !== SDPC.short(r.fp).replace(/-/g, '')) {
+    return {c: 'bad', t: 'Код проверки не совпадает', d: `Сверьте номер и код на документе. ${entry}`};
+  }
+  return {...stv(r, 'Номер и код совпадают'), d: `${details} ${entry}`};
+}
+
+async function checkFile(file) {
+  const bytes = await file.arrayBuffer();
+  const hash = SDPC.sha256(bytes);
+  const match = D.records.find(r => (r.files||[]).some(f => f.sha256 === hash));
+  if (match) {
+    verdict = {...stv(match, 'Файл совпадает с зарегистрированным'), d: `Файл «${esc(file.name)}» побайтно совпадает с файлом записи <a href="#${SDPC.anchor(match.number)}">${esc(match.number)}</a>.`};
+    render();
+    return;
+  }
+
+  let parsed;
+  if (/\.json$/i.test(file.name)) {
+    try { parsed = JSON.parse(new TextDecoder().decode(bytes)); } catch {}
+  }
+  const record = parsed?.type === 'sdp-registry-record' ? parsed.record : parsed?.issue?.record;
+  if (record && typeof record.number === 'string') {
+    const registered = byNum(record.number);
+    const hasTests = parsed.tests !== undefined;
+    if (!registered) {
+      verdict = {c: 'bad', t: 'Запись не найдена', d: `Номер «${esc(record.number)}» отсутствует в реестре.`};
+    } else if (SDPC.fingerprint(record) !== record.fp || registered.fp !== record.fp) {
+      verdict = {c: 'bad', t: 'Данные записи не совпадают', d: 'Отпечаток в файле отличается от отпечатка в реестре.'};
+    } else if (hasTests && (!Array.isArray(parsed.tests) || SDPC.testsDigest(parsed.tests) !== record.testsDigest)) {
+      verdict = {c: 'bad', t: 'Результаты тестов не совпадают', d: 'Карточка совпадает, но результаты тестов в файле отличаются от выпущенных.'};
+    } else {
+      const confirmed = hasTests ? 'Данные записи и результаты тестов совпадают' : 'Данные записи совпадают';
+      const details = hasTests ? '' : ' В файле нет листов тестов для сверки.';
+      verdict = {...stv(registered, confirmed), d: `Запись <a href="#${SDPC.anchor(registered.number)}">${esc(registered.number)}</a>.${details}`};
+    }
+  } else {
+    verdict = {c: 'mid', t: 'Файл не подтверждён', d: `Его отпечаток не найден в реестре. Проверьте номер и код с документа. SHA-256 <span class="mono sm">${hash}</span>.`};
+  }
+  render();
+}
 function bind(){const vf=$('#vf');if(vf)vf.onsubmit=e=>{e.preventDefault();vnum=$('#vn').value.trim();vcode=$('#vc').value;verdict=check(vnum,vcode);render();$('#verify').scrollIntoView({block:'start'})};
  const dr=$('#drop'),vfi=$('#vfile');if(vfi)vfi.onchange=()=>vfi.files[0]&&checkFile(vfi.files[0]);
  if(dr){dr.ondragover=e=>{e.preventDefault();dr.classList.add('on')};dr.ondragleave=()=>dr.classList.remove('on');dr.ondrop=e=>{e.preventDefault();dr.classList.remove('on');const f=e.dataTransfer.files[0];if(f)checkFile(f)}}
@@ -2478,7 +2588,7 @@ function bind(){const vf=$('#vf');if(vf)vf.onsubmit=e=>{e.preventDefault();vnum=
  const at=$('#attf');if(at)at.onchange=()=>at.files[0]&&attach(at.dataset.n,at.files[0]);
  const q=$('#q');if(q)q.oninput=()=>{filter=q.value;const p=q.selectionStart;render();const n=$('#q');n.focus();n.setSelectionRange(p,p)};
  const sf=$('#sf');if(sf)sf.onchange=()=>{stFilter=sf.value;render()};
- const es=$('#expS');if(es)es.onclick=()=>{const K=['number','supersedes','supersededBy','issuedAt','vessel','trial','programme','result','counts','findings','open','closed','expert','expertQuals','reissueOf','note','next','testsDigest','fp','status','statusNote'];const recs=D.records.map(r=>{const o={};K.forEach(k=>{if(k in r)o[k]=r[k]});o.files=(r.files||[]).map(f=>({name:f.name,sha256:f.sha256}));return o});exportFile('registry.json',JSON.stringify({meta:{url:D.meta.url||'',updated:D.meta.updated||today},records:recs},null,1),'application/json');msg='Файл registry.json сохранён. Загрузите его на сайт GitHub вместо старого (Add file → Upload files).';render()};
+ const es=$('#expS');if(es)es.onclick=()=>{const K=['number','supersedes','supersededBy','issuedAt','vessel','trial','programme','result','counts','findings','open','closed','expert','expertQuals','master','rsInspector','checkErrors','reissueOf','note','next','testsDigest','fp','status','statusNote'];const recs=D.records.map(r=>{const o={};K.forEach(k=>{if(k in r)o[k]=r[k]});o.files=(r.files||[]).map(f=>({name:f.name,sha256:f.sha256,size:f.size,addedAt:f.addedAt}));return o});exportFile('registry.json',JSON.stringify({meta:{url:D.meta.url||'',updated:D.meta.updated||today},records:recs},null,1),'application/json');msg='Файл registry.json сохранён. Загрузите его на сайт GitHub вместо старого (Add file → Upload files).';render()};
  const ej=$('#expJ');if(ej)ej.onclick=()=>exportFile('Реестр_СДП_'+today+'.json',JSON.stringify({type:'sdp-registry-export',exported:today,url:D.meta.url||'',records:D.records},null,1),'application/json');
  const ec=$('#expC');if(ec)ec.onclick=()=>exportFile('Реестр_СДП_'+today+'.csv',csv(),'text/csv');
  const ab=$('#annB');if(ab)ab.onclick=()=>{$('#annBox').hidden=false;$('#annR').focus()};const an=$('#annNo');if(an)an.onclick=()=>{$('#annBox').hidden=true};
@@ -2490,7 +2600,11 @@ function bind(){const vf=$('#vf');if(vf)vf.onsubmit=e=>{e.preventDefault();vnum=
  const ao=$('#annOk');if(ao)ao.onclick=async()=>{const why=$('#annR').value.trim();if(!why){$('#annR').focus();return}const r=byNum(ao.dataset.n);r.status='аннулирован';r.statusNote=why+' ('+fmt(today)+')';await save('Документ '+r.number+' аннулирован.')};}
 window.addEventListener('hashchange',()=>{closeIdx=null;verdict=null;render();scrollTo(0,0)});
 render();
-(async()=>{try{const u=await claude.use('user');canEdit=!!(u&&await u.canEdit())}catch(e){}if(canEdit){try{AR=await claude.use('artifact')}catch(e){}try{ASSETS=await claude.use('assets')}catch(e){}}try{DL=await claude.use('downloads')}catch(e){}render()})();
+if (usePublishedRegistry) {
+  loadPublishedRegistry();
+} else if (typeof claude !== 'undefined') {
+  (async()=>{try{const u=await claude.use('user');canEdit=!!(u&&await u.canEdit())}catch(e){}if(canEdit){try{AR=await claude.use('artifact')}catch(e){}try{ASSETS=await claude.use('assets')}catch(e){}}try{DL=await claude.use('downloads')}catch(e){}render()})();
+}
 })();
 </script>
 </body></html>

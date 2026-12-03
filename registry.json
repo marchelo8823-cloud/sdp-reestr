@@ -74,9 +74,14 @@
    "files": [
     {
      "name": "2026_Отчет_о_подтверждающих_испытаниях_FMEA_Proving_Trials_БЕЙСУГ.pdf",
-     "sha256": "537f47d73e1621bd8e76c06944e0de37d0da1ae258233ff64675146bfdc96ab9"
+     "sha256": "537f47d73e1621bd8e76c06944e0de37d0da1ae258233ff64675146bfdc96ab9",
+     "size": 7301687,
+     "addedAt": "2026-11-05"
     }
-   ]
+   ],
+   "master": "Яковенко Е.И.",
+   "rsInspector": "",
+   "checkErrors": 1
   },
   {
    "number": "ДП-2026-0002",
@@ -192,7 +197,10 @@
    "testsDigest": "c919ef2462818990f95e8b45b9f6a6e2db2c4aaa2358b85d23e5670402de0d6e",
    "fp": "6c537d8212260b287b1ab87f668bf01912113f89821a08132bad6c1d5c3f1b10",
    "status": "действителен",
-   "files": []
+   "files": [],
+   "master": "Крутов А.А.",
+   "rsInspector": "",
+   "checkErrors": 1
   },
   {
    "number": "ДП-2026-0003",
@@ -245,7 +253,10 @@
    "testsDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
    "fp": "8e395f2660f021f06c97f06513d9229e2a65928b8b418d86253a728c691bda09",
    "status": "действителен",
-   "files": []
+   "files": [],
+   "master": "Приходько В.Е.",
+   "rsInspector": "",
+   "checkErrors": 3
   },
   {
    "number": "ДП-2026-0004",
@@ -304,7 +315,10 @@
    "testsDigest": "76bd84349d0eb726cc93bf2c57d6d44eff1ceb04b92b1ac6135d182f53d0756f",
    "fp": "64824ac50134f84e8f462c728d158b3d4573777b859542d9edaddb0d770db2fc",
    "status": "действителен",
-   "files": []
+   "files": [],
+   "master": "",
+   "rsInspector": "",
+   "checkErrors": 1
   },
   {
    "number": "ДП-2026-0005",
@@ -387,21 +401,32 @@
    "files": [
     {
      "name": "2026_Отчет о подтверждающих испытаниях FMEA Proving Trials Демидов .pdf",
-     "sha256": "dac6c5cbfe53dc533930718978f34a2a5cb0bbaa5d438ab8a74f0c5803bd0938"
+     "sha256": "dac6c5cbfe53dc533930718978f34a2a5cb0bbaa5d438ab8a74f0c5803bd0938",
+     "size": 7244852,
+     "addedAt": "2026-11-05"
     },
     {
      "name": "Сертификат  FMEA Демидов   .pdf",
-     "sha256": "45a2a65e29143f14c0b632712d59503985c931add4d653aa928fbe2a96cf6397"
+     "sha256": "45a2a65e29143f14c0b632712d59503985c931add4d653aa928fbe2a96cf6397",
+     "size": 405452,
+     "addedAt": "2026-11-05"
     },
     {
      "name": "Заключение_ДП-2026-0005_МФАСС_Спасатель_Демидов.doc",
-     "sha256": "b6e1e1fa43552cf66e704a52a031fd4a36c33f0c61c5a2de2d50eec0b1d9f3f7"
+     "sha256": "b6e1e1fa43552cf66e704a52a031fd4a36c33f0c61c5a2de2d50eec0b1d9f3f7",
+     "size": 212051,
+     "addedAt": "2026-11-06"
     },
     {
      "name": "Отчет_ДП-2026-0005_МФАСС_Спасатель_Демидов.doc",
-     "sha256": "d4907aaf33bfc6a455f4dfd4b1960e40b4dd4043e5db9f8aa2474104cbd1d219"
+     "sha256": "d4907aaf33bfc6a455f4dfd4b1960e40b4dd4043e5db9f8aa2474104cbd1d219",
+     "size": 374166,
+     "addedAt": "2026-11-06"
     }
-   ]
+   ],
+   "master": "Горшков Р.А.",
+   "rsInspector": "",
+   "checkErrors": 2
   }
  ]
 }
