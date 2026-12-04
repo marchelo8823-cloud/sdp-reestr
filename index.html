@@ -2399,13 +2399,13 @@ const leftCat=(r,c)=>{const tot=(r.findings||{})[c]||0;const closed=(r.closed||[
 let closeIdx=null;
 const byNum=n=>D.records.find(r=>SDPC.anchor(r.number)==SDPC.anchor(n));
 function stChip(r) {
-  const status = r.status || 'не указан';
+  const status = (r.status || 'не указан') + (r.reviewLimited === true ? ' · редакция с оговоркой' : '');
   const color = r.status === 'действителен' ? 'ok' : r.status === 'аннулирован' ? 'bad' : 'mid';
   return `<span class="chip ${color}">Статус записи: ${esc(status)}</span>`;
 }
 function dueState(date){if(!date)return{c:'mid',t:'не задан'};if(date<today)return{c:'bad',t:'просрочено'};if(date<=addDays(today,90))return{c:'warn',t:'≤ 90 дней'};return{c:'ok',t:'в норме'}}
 function fleet(){const m={};D.records.filter(r=>(r.status||'действителен')=='действителен').forEach(r=>{const k=r.vessel?.imo||r.vessel?.name;const t=r.trial||{};if(!m[k]||(t.dateTo||'')>(m[k].trial?.dateTo||''))m[k]=r});return Object.values(m).sort((a,b)=>(a.next?.annualTo||'9').localeCompare(b.next?.annualTo||'9'))}
-function lastFive(imo){return D.records.filter(r=>r.vessel?.imo==imo&&(r.status||'действителен')!='аннулирован'&&(r.trial?.kind=='fiveyear'||r.trial?.kind=='initial')).map(r=>r.trial?.dateTo).sort().pop()}
+function lastFive(imo){return D.records.filter(r=>r.reviewLimited!==true&&r.vessel?.imo==imo&&(r.status||'действителен')!='аннулирован'&&(r.trial?.kind=='fiveyear'||r.trial?.kind=='initial')).map(r=>r.trial?.dateTo).sort().pop()}
 
 /* ---------- отрисовка ---------- */
 function render() {
@@ -2518,6 +2518,7 @@ function csv(){const H=['Номер','Статус','Судно','ИМО','Ви�
  const q=s=>'"'+String(s??'').replace(/"/g,'""')+'"';return'﻿'+[H.map(q).join(';'),...D.records.map(r=>[r.number,r.status,r.vessel?.name,r.vessel?.imo,KIND[r.trial?.kind]||'',r.trial?.dateFrom,r.trial?.dateTo,r.trial?.reportDate,r.result?.ok?'соответствует':'не соответствует',r.counts?.total,r.findings?.A,r.findings?.B,r.findings?.C,r.expert,r.master,r.rsInspector,r.next?.annualTo,r.next?.five,SDPC.short(r.fp)].map(q).join(';'))].join('\r\n')}
 function stv(r, validTitle) {
   if (r.status === 'действителен') return {c: 'ok', t: validTitle};
+  if (r.status === 'архивный' && r.reviewLimited === true) return {c: 'mid', t: validTitle ? validTitle + ' · редакция с оговоркой' : 'Архивная запись · редакция с оговоркой'};
   if (r.status === 'архивный') return {c: 'mid', t: validTitle ? validTitle + ' · архивная запись' : 'Архивная запись · подпись проверяется отдельно'};
   if (r.status === 'аннулирован') return {c: 'bad', t: 'Документ аннулирован'};
   if (r.status === 'заменён') return {c: 'mid', t: 'Документ заменён новой редакцией'};
