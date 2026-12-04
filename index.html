@@ -2518,6 +2518,7 @@ function csv(){const H=['Номер','Статус','Судно','ИМО','Ви�
  const q=s=>'"'+String(s??'').replace(/"/g,'""')+'"';return'﻿'+[H.map(q).join(';'),...D.records.map(r=>[r.number,r.status,r.vessel?.name,r.vessel?.imo,KIND[r.trial?.kind]||'',r.trial?.dateFrom,r.trial?.dateTo,r.trial?.reportDate,r.result?.ok?'соответствует':'не соответствует',r.counts?.total,r.findings?.A,r.findings?.B,r.findings?.C,r.expert,r.master,r.rsInspector,r.next?.annualTo,r.next?.five,SDPC.short(r.fp)].map(q).join(';'))].join('\r\n')}
 function stv(r, validTitle) {
   if (r.status === 'действителен') return {c: 'ok', t: validTitle};
+  if (r.status === 'архивный') return {c: 'mid', t: validTitle ? validTitle + ' · архивная запись' : 'Архивная запись · подпись проверяется отдельно'};
   if (r.status === 'аннулирован') return {c: 'bad', t: 'Документ аннулирован'};
   if (r.status === 'заменён') return {c: 'mid', t: 'Документ заменён новой редакцией'};
   return {c: 'mid', t: 'Статус записи не подтверждён'};
