@@ -2398,6 +2398,16 @@ const openLeft=r=>(r.open||[]).map((o,i)=>({...o,i})).filter(o=>!(r.closed||[]).
 const leftCat=(r,c)=>{const tot=(r.findings||{})[c]||0;const closed=(r.closed||[]).filter(x=>x.cat===c).length;return Math.max(0,tot-closed)};
 let closeIdx=null;
 const byNum=n=>D.records.find(r=>SDPC.anchor(r.number)==SDPC.anchor(n));
+function verdictLabel(r, detailed = false) {
+  const ok = r.result?.ok;
+  if (ok === true) return detailed ? 'соответствует классу 2 (DYNPOS-2)' : 'соответствует';
+  if (ok === false) return detailed ? 'не соответствует до устранения замечаний' : 'не соответствует';
+  return 'Итог не опубликован';
+}
+function verdictChip(r, detailed = false) {
+  const tone = r.result?.ok === true ? ' ok' : r.result?.ok === false ? ' bad' : '';
+  return '<span class="chip' + tone + '">' + verdictLabel(r, detailed) + '</span>';
+}
 function stChip(r) {
   const status = (r.status || 'не указан') + (r.reviewLimited === true ? ' · редакция с оговоркой' : '');
   const color = r.status === 'действителен' ? 'ok' : r.status === 'аннулирован' ? 'bad' : 'mid';
@@ -2466,7 +2476,7 @@ function owner(){const F=fleet();const recs=D.records.filter(r=>(stFilter=='all'
  <section class="panel"><h2>Контроль сроков</h2>${F.length?`<div class="tw"><table><thead><tr><th>Судно</th><th>ИМО</th><th>Последние испытания</th><th>Ежегодные — до</th><th>5-летние АВПО — до</th><th>Открыто A / B</th></tr></thead><tbody>${F.map(r=>{const a=dueState(r.next?.annualTo),f=dueState(r.next?.five);return`<tr><td>${esc(r.vessel?.name)}</td><td class="mono">${esc(r.vessel?.imo)}</td><td><a href="#${SDPC.anchor(r.number)}">${esc(r.number)}</a><div class="sub">${fmt(r.trial?.dateTo)} · ${esc(KIND[r.trial?.kind]||'')}</div></td><td>${fmt(r.next?.annualTo)} <span class="chip ${a.c}">${a.t}</span></td><td>${fmt(r.next?.five)} <span class="chip ${f.c}">${f.t}</span></td><td class="num">${leftCat(r,'A')} / ${leftCat(r,'B')}</td></tr>`}).join('')}</tbody></table></div>`:'<p class="empty">Сроки появятся после добавления первой записи.</p>'}</section>
  <section class="panel"><div class="bar"><h2>Документы</h2><div class="acts"><label class="btn">Добавить запись<input type="file" id="addf" accept=".json" multiple hidden></label><button id="expS" class="pri">Выгрузить для сайта (registry.json)</button><button id="expJ">Выгрузить реестр (.json)</button><button id="expC">Выгрузить таблицу (.csv)</button></div></div>
  <div class="vrow"><label>Поиск<input id="q" value="${esc(filter)}" placeholder="номер, судно или ИМО"></label><label>Статус<select id="sf">${['all','действителен','заменён','аннулирован'].map(s=>`<option value="${s}"${s==stFilter?' selected':''}>${s=='all'?'все':s}</option>`).join('')}</select></label></div>
- ${D.records.length?`<div class="tw"><table><thead><tr><th>Номер</th><th>Судно</th><th>Вид</th><th>Период</th><th>Итог</th><th>Статус</th></tr></thead><tbody>${recs.map(r=>`<tr><td><a class="mono" href="#${SDPC.anchor(r.number)}">${esc(r.number)}</a></td><td>${esc(r.vessel?.name)}<div class="sub mono">ИМО ${esc(r.vessel?.imo)}</div></td><td>${esc(KIND[r.trial?.kind]||'')}</td><td>${fmt(r.trial?.dateFrom)} – ${fmt(r.trial?.dateTo)}</td><td>${r.result?.ok?'<span class="chip ok">соответствует</span>':'<span class="chip bad">не соответствует</span>'}</td><td>${stChip(r)}</td></tr>`).join('')}</tbody></table></div>`:
+ ${D.records.length?`<div class="tw"><table><thead><tr><th>Номер</th><th>Судно</th><th>Вид</th><th>Период</th><th>Итог</th><th>Статус</th></tr></thead><tbody>${recs.map(r=>`<tr><td><a class="mono" href="#${SDPC.anchor(r.number)}">${esc(r.number)}</a></td><td>${esc(r.vessel?.name)}<div class="sub mono">ИМО ${esc(r.vessel?.imo)}</div></td><td>${esc(KIND[r.trial?.kind]||'')}</td><td>${fmt(r.trial?.dateFrom)} – ${fmt(r.trial?.dateTo)}</td><td>${verdictChip(r)}</td><td>${stChip(r)}</td></tr>`).join('')}</tbody></table></div>`:
  `<div class="empty"><b>Записей пока нет.</b> В программе «СДП_Испытания» выпустите документ (вкладка «Выпуск»), сохраните «Запись для реестра» и добавьте этот файл кнопкой «Добавить запись».</div>`}</section>`}
 function findingsBlock(r){const L=openLeft(r),C=(r.closed||[]).slice().sort((a,b)=>(b.date||'').localeCompare(a.date||''));if(!(r.open||[]).length&&!C.length)return'';
  return`<h3>Открытые замечания</h3>${L.length?`<div class="tw"><table><thead><tr><th>Кат.</th><th>Замечание</th><th>Срок</th>${canEdit?'<th></th>':''}</tr></thead><tbody>${L.map(o=>`<tr><td>${esc(o.cat)}</td><td>${esc(o.text)}</td><td>${esc(o.deadline||'не указан')}</td>${canEdit?`<td><button class="sm" data-close="${o.i}">Устранено</button></td>`:''}</tr>${canEdit&&closeIdx===o.i?`<tr><td colspan="4"><form class="vrow" id="cf" data-n="${esc(r.number)}" data-i="${o.i}"><label>Дата устранения<input type="date" id="cd" value="${today}" max="${today}"></label><label style="flex:3 1 260px">Как устранено и чем подтверждено<input id="cn" placeholder="напр.: тест повторён 12.11.2026, результат как ожидалось"></label><button class="pri" type="submit">Подтвердить</button><button type="button" id="cc">Отмена</button></form></td></tr>`:''}`).join('')}</tbody></table></div>`:'<p class="ok-t"><b>Все замечания устранены.</b></p>'}
@@ -2486,7 +2496,7 @@ function card(r){const url=(D.meta.url||'')+'#'+SDPC.anchor(r.number);let qr='';
  <div class="grid2"><dl>
  <dt>Судно</dt><dd>${esc(v.name)}</dd><dt>ИМО</dt><dd class="mono">${esc(v.imo)}</dd><dt>Символ класса</dt><dd>${esc(v.classNotation)}</dd><dt>Судовладелец</dt><dd>${esc(v.owner)}${v.branch?', '+esc(v.branch):''}</dd>
  <dt>Испытания</dt><dd>${esc(KIND[t.kind]||t.kind)}</dd><dt>Период и место</dt><dd>${fmt(t.dateFrom)} – ${fmt(t.dateTo)}${t.place?', '+esc(t.place):''}</dd><dt>Отчёт</dt><dd>№ ${esc(r.number)} от ${fmt(t.reportDate)}</dd><dt>Программа</dt><dd>${esc(r.programme)}</dd>
- <dt>Итог по документу</dt><dd>${r.result?.ok?'<span class="chip ok">соответствует классу 2 (DYNPOS-2)</span>':'<span class="chip bad">не соответствует до устранения замечаний</span>'}</dd>
+ <dt>Итог по документу</dt><dd>${verdictChip(r, true)}</dd>
  <dt>Тесты</dt><dd class="num">${c.total ? `${c.total} всего · ${c.ok||0} как ожидалось · ${c.fail||0} не как ожидалось · ${c.skip||0} не выполнено${c.na ? ` · ${c.na} неприменимо` : ''}` : 'Результаты тестов в реестре отсутствуют'}</dd><dt>Замечания A / B / C</dt><dd class="num">${f.A||0} / ${f.B||0} / ${f.C||0} по отчёту${(r.closed||[]).length?` · устранено ${(r.closed||[]).length}`:''}</dd>
  <dt>Эксперт СДП</dt><dd>${esc(r.expert)}${(r.expertQuals||[]).length?`<div class="sub">${r.expertQuals.map(esc).join(' · ')}</div>`:''}</dd><dt>Капитан</dt><dd>${esc(r.master)}</dd><dt>Инспектор РС</dt><dd>${esc(r.rsInspector)||'—'}</dd>
  <dt>Следующие ежегодные</dt><dd>${fmt(r.next?.annualFrom)} – ${fmt(r.next?.annualTo)}</dd><dt>Следующие 5-летние АВПО</dt><dd>не позднее ${fmt(r.next?.five)}</dd>
@@ -2515,7 +2525,7 @@ async function attach(n,file){const r=byNum(n);if(!r)return;const buf=await file
  r.files=r.files||[];r.files.push({name:file.name,size:file.size,sha256:h,assetId:up?.id||'',url:up?.url||'',addedAt:today});await save(msg||'Файл прикреплён, отпечаток записан.')}
 async function exportFile(name,data,type){if(!DL){msg='Выгрузка недоступна в этом просмотре.';render();return}try{await DL.save({filename:name,data:new Blob([data],{type})})}catch(e){if(e.code!='declined'){msg='Выгрузка не выполнена: '+esc(e.code||e.message);render()}}}
 function csv(){const H=['Номер','Статус','Судно','ИМО','Вид','С','По','Дата отчёта','Итог','Тестов','A','B','C','Эксперт','Капитан','Инспектор РС','Ежегодные до','5-летние до','Код проверки'];
- const q=s=>'"'+String(s??'').replace(/"/g,'""')+'"';return'﻿'+[H.map(q).join(';'),...D.records.map(r=>[r.number,r.status,r.vessel?.name,r.vessel?.imo,KIND[r.trial?.kind]||'',r.trial?.dateFrom,r.trial?.dateTo,r.trial?.reportDate,r.result?.ok?'соответствует':'не соответствует',r.counts?.total,r.findings?.A,r.findings?.B,r.findings?.C,r.expert,r.master,r.rsInspector,r.next?.annualTo,r.next?.five,SDPC.short(r.fp)].map(q).join(';'))].join('\r\n')}
+ const q=s=>'"'+String(s??'').replace(/"/g,'""')+'"';return'﻿'+[H.map(q).join(';'),...D.records.map(r=>[r.number,r.status,r.vessel?.name,r.vessel?.imo,KIND[r.trial?.kind]||'',r.trial?.dateFrom,r.trial?.dateTo,r.trial?.reportDate,verdictLabel(r),r.counts?.total,r.findings?.A,r.findings?.B,r.findings?.C,r.expert,r.master,r.rsInspector,r.next?.annualTo,r.next?.five,SDPC.short(r.fp)].map(q).join(';'))].join('\r\n')}
 function stv(r, validTitle) {
   if (r.status === 'действителен') return {c: 'ok', t: validTitle};
   if (r.status === 'архивный' && r.reviewLimited === true) return {c: 'mid', t: validTitle ? validTitle + ' · редакция с оговоркой' : 'Архивная запись · редакция с оговоркой'};
